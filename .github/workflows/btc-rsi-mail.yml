@@ -1,0 +1,30 @@
+name: BTC RSI Mail
+
+on:
+  schedule:
+    # 10:00 Los Angeles during Daylight Time ≈ 17:00 UTC
+    - cron: "0 17 * * *"
+  workflow_dispatch: {}   # manual run button
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: pip install yfinance
+
+      - name: Send RSI email
+        env:
+          SMTP_HOST:  ${{ secrets.SMTP_HOST }}
+          SMTP_PORT:  ${{ secrets.SMTP_PORT }}
+          SMTP_USER:  ${{ secrets.SMTP_USER }}
+          SMTP_PASS:  ${{ secrets.SMTP_PASS }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+          EMAIL_TO:   ${{ secrets.EMAIL_TO }}
+          SYMBOL:     ${{ secrets.SYMBOL }}
+        run: python btc_rsi_mail.py
