@@ -8,13 +8,12 @@ from email.message import EmailMessage
 # --- EDIT THESE ---
 SYMBOL = "BTC-USD"
 
-SYMBOL     = os.getenv("SYMBOL", "BTC-USD")
-SMTP_HOST  = os.getenv("SMTP_HOST", "smtp.gmail.com")
-SMTP_PORT = int(os.getenv("SMTP_PORT") or 587)
+SMTP_HOST  = os.getenv("SMTP_HOST") or "smtp.gmail.com"
+SMTP_PORT  = int(os.getenv("SMTP_PORT") or 587)   # handles '' safely
 SMTP_USER  = os.getenv("SMTP_USER")
 SMTP_PASS  = os.getenv("SMTP_PASS")
-EMAIL_FROM = os.getenv("EMAIL_FROM", SMTP_USER)
-EMAIL_TO   = os.getenv("EMAIL_TO", SMTP_USER)
+EMAIL_FROM = os.getenv("EMAIL_FROM") or SMTP_USER
+EMAIL_TO   = os.getenv("EMAIL_TO") or SMTP_USER
 
 # ------------------
 
@@ -53,17 +52,28 @@ def build_report():
     return "\n".join(lines), price, rsi
 
 def send_email(subject, body):
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = SMTP_USER
-    msg["To"] = EMAIL_TO
-    msg.set_content(body)
-    ctx = ssl.create_default_context()
-    with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as s:
-        s.starttls(context=ctx)
-        s.login(SMTP_USER, SMTP_PASS)
-        s.send_message(msg)
+    if not (SMTP_USER and SMTP_PASS and EMAIL_FROM and EMAIL_TO):
+        raise RuntimeError("Missing SMTP_USER/SMTP_PASS/EMAIL_FROM/EMAIL_TO")
 
+    msg = MIMEText(body, "plain")
+    msg["Subject"] = subject
+    msg["From"] = EMAIL_FROM
+    msg["To"] = EMAIL_TO
+
+    ctx = ssl.create_default_context()
+
+    # Port 465 uses implicit TLS; 587 uses STARTTLS
+    if SMTP_PORT == 465:
+        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=30, context=ctx) as s:
+            s.login(SMTP_USER, SMTP_PASS)
+            s.send_message(msg)
+    else:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=30) as s:
+            s.ehlo()
+            s.starttls(context=ctx)
+            s.ehlo()
+            s.login(SMTP_USER, SMTP_PASS)
+            s.send_message(msg)
 
 if __name__ == "__main__":
     body, price, rsi = build_report()
