@@ -53,16 +53,17 @@ def build_report():
     return "\n".join(lines), price, rsi
 
 def send_email(subject, body):
-    msg = EmailMessage()
+    msg = MIMEText(body, "plain")
     msg["Subject"] = subject
-    msg["From"] = SMTP_USER
-    msg["To"] = TO_EMAIL
-    msg.set_content(body)
+    msg["From"] = EMAIL_FROM
+    msg["To"] = EMAIL_TO
+
     ctx = ssl.create_default_context()
     with smtplib.SMTP(SMTP_HOST, SMTP_PORT) as s:
         s.starttls(context=ctx)
         s.login(SMTP_USER, SMTP_PASS)
         s.send_message(msg)
+
 
 if __name__ == "__main__":
     body, price, rsi = build_report()
