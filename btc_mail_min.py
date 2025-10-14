@@ -2,6 +2,8 @@
 # Minimal BTC -> email notifier (Yahoo Finance + SMTP)
 # pip install yfinance
 import os
+from email.mime.text import MIMEText
+
 import smtplib, ssl, yfinance as yf
 from email.message import EmailMessage
 
