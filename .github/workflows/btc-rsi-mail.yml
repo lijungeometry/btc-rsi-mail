@@ -27,4 +27,4 @@ jobs:
           EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
           EMAIL_TO:   ${{ secrets.EMAIL_TO }}
           SYMBOL:     ${{ secrets.SYMBOL }}
-        run: python btc_rsi_mail.py
+        run: python btc_mail_min.py
