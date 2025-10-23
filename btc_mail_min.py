@@ -2,10 +2,14 @@
 # Minimal BTC -> email notifier (Yahoo Finance + SMTP)
 # pip install yfinance
 import os
+from datetime import datetime, timezone
 from email.mime.text import MIMEText
+from typing import Optional
 
-import smtplib, ssl, yfinance as yf
-from email.message import EmailMessage
+import pandas as pd
+import smtplib
+import ssl
+import yfinance as yf
 
 # --- EDIT THESE ---
 SYMBOL = "BTC-USD"
@@ -19,19 +23,56 @@ EMAIL_TO   = os.getenv("EMAIL_TO") or SMTP_USER
 
 # ------------------
 
-def get_price():
-    """Return current BTC-USD price (float)."""
-    t = yf.Ticker("BTC-USD")
-    fi = getattr(t, "fast_info", None)
-    if fi and getattr(fi, "last_price", None):
-        return float(fi.last_price)
-    data = t.history(period="1d", interval="1m")["Close"]
-    return float(data.dropna().iloc[-1])
+def get_price(symbol: str = SYMBOL) -> float:
+    """Return the latest traded price for ``symbol`` (float)."""
 
-def get_rsi(period=14):
-    """Return 14-day RSI based on daily BTC-USD closes."""
-    t = yf.Ticker("BTC-USD")
-    data = t.history(period="90d", interval="1d")["Close"]  # 3 months gives good context
+    # ``fast_info`` can be delayed for crypto tickers, so always fetch
+    # explicit intraday data and use the freshest close that Yahoo Finance
+    # exposes.
+    history = (
+        yf.Ticker(symbol)
+        .history(period="2d", interval="1m")["Close"]
+        .dropna()
+    )
+    if history.empty:
+        raise RuntimeError(f"No intraday price data returned for {symbol}")
+    return float(history.iloc[-1])
+
+
+def _normalize_timestamp_to_utc(ts):
+    dt = ts.to_pydatetime()
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def get_rsi(period: int = 14, *, price: Optional[float] = None, symbol: str = SYMBOL) -> float:
+    """Return an up-to-date ``period``-day RSI for ``symbol``."""
+
+    closes = (
+        yf.Ticker(symbol)
+        .history(period="120d", interval="1d")["Close"]
+        .dropna()
+    )
+    if closes.empty:
+        raise RuntimeError(f"No daily close data returned for {symbol}")
+
+    latest_price = price if price is not None else get_price(symbol)
+    values = list(map(float, closes))
+
+    now_utc = datetime.now(timezone.utc)
+    last_dt_utc = _normalize_timestamp_to_utc(closes.index[-1])
+    if last_dt_utc.date() == now_utc.date():
+        values[-1] = latest_price
+    else:
+        values.append(latest_price)
+
+    data = pd.Series(values)
+    if len(data) < period + 1:
+        raise RuntimeError(
+            f"Not enough data points ({len(data)}) to compute RSI with period {period}"
+        )
+
     delta = data.diff()
     gain = delta.clip(lower=0)
     loss = -delta.clip(upper=0)
@@ -44,7 +85,7 @@ def get_rsi(period=14):
 def build_report():
     """Collect all indicators and return a text summary."""
     price = get_price()
-    rsi = get_rsi()
+    rsi = get_rsi(price=price)
     lines = [
         f"BTC-USD: ${price:,.2f}",
         f"RSI(14Day): {rsi:.1f}",
